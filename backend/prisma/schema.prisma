@@ -1,0 +1,431 @@
+generator client {
+  provider = "prisma-client-js" // Génère le client Prisma pour Node.js
+}
+
+datasource db {
+  provider = "postgresql" // Utilise PostgreSQL comme base de données
+  url      = env("DATABASE_URL") // Récupère l'URL de connexion depuis les variables d'environnement
+}
+
+enum Role {
+  PASSAGER // Rôle passager
+  CONDUCTEUR // Rôle conducteur
+  ADMIN // Rôle administrateur
+}
+
+enum TripStatus {
+  ACTIVE // Trajet actif
+  CANCELLED // Trajet annulé
+  COMPLETED // Trajet terminé
+}
+
+enum ReservationStatus {
+  PENDING // Réservation en attente
+  // Legacy API-only: aucune ligne en base ne doit porter cette valeur
+  // (migration D3 20260411000000 a converti toutes les rangées historiques).
+  // Conservé uniquement pour la compatibilité de la réponse HTTP via
+  // mapReservationStatusForApi. Aucune nouvelle écriture.
+  ACCEPTED
+  ACCEPTED_PAYMENT_PENDING // Réservation acceptée, en attente de paiement
+  CONFIRMED // Réservation confirmée
+  REJECTED // Réservation rejetée
+  EXPIRED // Réservation expirée (acceptée mais non payée à temps)
+  CANCELLED // Réservation annulée
+}
+
+enum PaymentStatus {
+  pending
+  processing
+  requires_action
+  succeeded
+  refunding
+  refunded
+  failed
+  cancelled
+}
+
+enum PaymentProvider {
+  stripe
+}
+
+enum SeatHoldStatus {
+  active
+  converted
+  expired
+  cancelled
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageType {
+  TEXT
+}
+
+enum IdempotencyRequestStatus {
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum StripeWebhookProcessingOutcome {
+  processing
+  processed
+  failed_retryable
+  failed_terminal
+}
+
+model User {
+  id           String @id @default(uuid()) // Identifiant unique généré automatiquement
+  email        String @unique // Email unique
+  passwordHash String // Hash du mot de passe
+
+  firstName String? // Prénom (optionnel)
+  lastName  String? // Nom (optionnel)
+  phone     String? // Telephone (optionnel)
+  bio       String? // Bio utilisateur (optionnel)
+
+  // Preferences utilisateur
+  notifBooking         Boolean @default(true)
+  notifMessages        Boolean @default(true)
+  notifReminders       Boolean @default(true)
+  notifPromotions      Boolean @default(false)
+  privacyProfilePublic Boolean @default(true)
+  privacyShowPhone     Boolean @default(false)
+  privacyRideHistory   Boolean @default(false)
+
+  role                Role                 @default(PASSAGER) // Rôle par défaut : passager
+  isActive            Boolean              @default(true) // Utilisateur actif par défaut
+  isDriverMode        Boolean              @default(false) // Mode conducteur désactivé par défaut
+  profileImageUrl     String? // URL de la photo de profil (optionnel)
+  refreshTokens       RefreshToken[] // Liste des tokens de rafraîchissement
+  passwordResetTokens PasswordResetToken[]
+
+  createdAt                DateTime             @default(now()) // Date de création
+  updatedAt                DateTime             @updatedAt // Date de mise à jour
+  trips                    Trip[] // Liste des trajets créés
+  reservations             Reservation[] // Liste des réservations
+  payments                 Payment[]
+  seatHolds                SeatHold[]
+  notifications            UserNotification[]
+  sentMessages             ReservationMessage[] @relation("ReservationMessageSender")
+  drivenConversations      Conversation[]       @relation("ConversationDriver")
+  passengerConversations   Conversation[]       @relation("ConversationPassenger")
+  sentConversationMessages Message[]            @relation("MessageSender")
+
+  homeLabel         String? // Libellé du domicile (optionnel)
+  homeLat           Float? // Latitude du domicile (optionnel)
+  homeLng           Float? // Longitude du domicile (optionnel)
+  favoriteDestLabel String? // Libellé de la destination favorite (optionnel)
+  favoriteDestLat   Float? // Latitude de la destination favorite (optionnel)
+  favoriteDestLng   Float? // Longitude de la destination favorite (optionnel)
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@index([usedAt])
+}
+
+model UserNotification {
+  id String @id @default(uuid())
+
+  type      String
+  title     String
+  message   String
+  read      Boolean @default(false)
+  actionUrl String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) // Identifiant unique du token
+  tokenHash String    @unique // Hash du token unique
+  expiresAt DateTime // Date d'expiration
+  revokedAt DateTime? // Date de révocation (optionnel)
+  usedAt    DateTime? // Date de consommation via rotation (optionnel)
+  deviceId  String? // Identifiant du device (optionnel)
+
+  familyId      String // Identifiant de famille de rotation
+  parentId      String? // Token parent si issu d'un refresh
+  parent        RefreshToken?  @relation("RefreshTokenChain", fields: [parentId], references: [id], onDelete: SetNull)
+  children      RefreshToken[] @relation("RefreshTokenChain")
+  compromisedAt DateTime? // Date de compromission de la famille
+
+  userId String // Identifiant de l'utilisateur
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade) // Relation avec User
+
+  createdAt DateTime @default(now()) // Date de création
+
+  @@index([userId]) // Index sur userId
+  @@index([expiresAt]) // Index sur expiresAt
+  @@index([familyId])
+  @@index([familyId, revokedAt])
+  @@index([familyId, compromisedAt])
+}
+
+model Trip {
+  id String @id @default(uuid()) // Identifiant unique du trajet
+
+  departureLabel String // Libellé du point de départ
+  departureLat   Float // Latitude du départ
+  departureLng   Float // Longitude du départ
+  departurePoint Unsupported("geography(Point,4326)")? // Point geographique PostGIS du depart
+
+  destinationLabel String // Libellé du point d'arrivée
+  destinationLat   Float // Latitude de la destination
+  destinationLng   Float // Longitude de la destination
+  destinationPoint Unsupported("geography(Point,4326)")? // Point geographique PostGIS de destination
+
+  routeGeometry Json // Géométrie de la route (calculée par Mapbox)
+
+  departureTime  DateTime // Date et heure du départ
+  availableSeats Int // Nombre de places disponibles
+  totalSeats     Int // Capacité totale définie par le conducteur
+  bookedSeats    Int      @default(0) // Nombre de places confirmées (nouveau)
+
+  // Prix par place en dollars canadiens (ajouté via migration)
+  price Float @default(0)
+
+  // Informations de creation multi-jours (selection ponctuelle)
+  isRecurring   Boolean @default(false) // Indique si le trajet provient d'une creation multi-jours
+  recurringDays String? // JSON: jours selectionnes (ex: '["Lun","Mer","Ven"]')
+  groupId       String? // ID groupant les trajets crees ensemble dans la meme action
+
+  driverId String // Identifiant du conducteur
+  driver   User   @relation(fields: [driverId], references: [id], onDelete: Cascade) // Relation avec User
+
+  status TripStatus @default(ACTIVE) // Statut du trajet
+
+  createdAt DateTime @default(now()) // Date de création
+  updatedAt DateTime @updatedAt // Date de mise à jour
+
+  reservations  Reservation[] // Liste des réservations
+  payments      Payment[]
+  seatHolds     SeatHold[]
+  conversations Conversation[]
+
+  @@index([driverId]) // Index sur driverId
+  @@index([departureTime]) // Index sur departureTime
+  @@index([status, departureTime]) // Index composite pour rechercher les trajets par statut et date de départ
+  @@index([driverId, status]) // Index composite pour filtrer les trajets d'un conducteur par statut
+  @@index([status, departureTime, availableSeats]) // Optimise la recherche par date + places
+  @@index([status, price]) // Optimise la recherche par prix max
+  @@index([status, departureLabel, destinationLabel]) // Optimise la recherche de lieux (prefix/contains partiel)
+  @@index([status, departureLat, departureLng]) // Optimise les filtres geographiques de depart
+  @@index([status, destinationLat, destinationLng]) // Optimise les filtres geographiques d'arrivee
+  @@index([groupId]) // Index sur groupId pour chercher les trajets d'un meme lot multi-jours
+}
+
+model Reservation {
+  id String @id @default(uuid()) // Identifiant unique de la réservation
+
+  status ReservationStatus @default(PENDING) // Statut de la réservation
+
+  seatsReserved Int       @default(1) // Nombre de places réservées
+  expiresAt     DateTime? // Date limite de paiement pour une réservation acceptée
+
+  passengerId String // Identifiant du passager
+  passenger   User   @relation(fields: [passengerId], references: [id], onDelete: Cascade) // Relation avec User
+
+  tripId String // Identifiant du trajet
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade) // Relation avec Trip
+
+  createdAt DateTime @default(now()) // Date de création
+
+  payment      Payment?
+  messages     ReservationMessage[]
+  conversation Conversation?
+
+  @@unique([passengerId, tripId]) // Un passager ne peut réserver qu'une fois pour un même trajet
+  @@index([tripId]) // Index sur tripId
+  @@index([passengerId]) // Index sur passengerId
+  @@index([status, expiresAt])
+  @@index([passengerId, status])
+  @@index([tripId, status, expiresAt])
+}
+
+model ReservationMessage {
+  id String @id @default(uuid())
+
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   User   @relation("ReservationMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  content String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([reservationId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+model Conversation {
+  id String @id @default(uuid())
+
+  reservationId String      @unique
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  driverId String
+  driver   User   @relation("ConversationDriver", fields: [driverId], references: [id], onDelete: Cascade)
+
+  passengerId String
+  passenger   User   @relation("ConversationPassenger", fields: [passengerId], references: [id], onDelete: Cascade)
+
+  status   ConversationStatus
+  openedAt DateTime
+  closedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages Message[]
+
+  @@index([driverId, updatedAt])
+  @@index([passengerId, updatedAt])
+  @@index([tripId])
+}
+
+model Message {
+  id String @id @default(uuid())
+
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  senderId String
+  sender   User   @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  content String
+  type    MessageType
+  readAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
+  @@index([conversationId, readAt])
+}
+
+model Payment {
+  id String @id @default(uuid())
+
+  provider PaymentProvider @default(stripe)
+  status   PaymentStatus   @default(pending)
+  method   String
+
+  amount   Int
+  currency String @default("cad")
+  seats    Int
+
+  paymentIntentId String    @unique
+  clientSecret    String?
+  failureReason   String?
+  refundId        String?
+  refundReason    String?
+  refundedAt      DateTime?
+
+  stripeLastEventCreated Int       @default(0)
+  stripeLastEventType    String?
+  finalizedAt            DateTime?
+
+  payerId String
+  payer   User   @relation(fields: [payerId], references: [id], onDelete: Cascade)
+
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  reservationId String?      @unique
+  reservation   Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([payerId, createdAt])
+  @@index([tripId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentIntentId, stripeLastEventCreated])
+}
+
+model SeatHold {
+  id String @id @default(uuid())
+
+  tripId String
+  trip   Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  seats Int
+
+  paymentIntentId String?        @unique
+  status          SeatHoldStatus @default(active)
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tripId, status, expiresAt])
+  @@index([userId, tripId, status, expiresAt])
+  @@index([expiresAt])
+}
+
+model IdempotencyRequest {
+  id          String                   @id @default(uuid())
+  scope       String
+  key         String
+  requestHash String
+  status      IdempotencyRequestStatus @default(PROCESSING)
+
+  responseCode Int?
+  responseBody Json?
+
+  errorCode Int?
+  errorBody Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  expiresAt DateTime
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@index([scope, createdAt])
+}
+
+model StripeWebhookEvent {
+  id String @id @default(uuid())
+
+  stripeEventId   String                         @unique
+  type            String
+  paymentIntentId String?
+  createdEpoch    Int
+  outcome         StripeWebhookProcessingOutcome @default(processing)
+
+  createdAt DateTime @default(now())
+
+  @@index([paymentIntentId, createdEpoch])
+}

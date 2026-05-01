@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: covoiturage_dev
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 12
+
+  redis:
+    image: redis:7
+
+  test-runner:
+    image: node:20
+    working_dir: /app
+    volumes:
+      - ./:/app
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/covoiturage_dev?schema=public"
+      JWT_SECRET: "testsecret"
+      REDIS_HOST: "redis"
+      REDIS_PORT: "6379"
+      # speed up CI style installs
+      CI: "true"
+    command: /bin/bash -lc "echo 'waiting for postgres...'; until bash -c '>/dev/tcp/postgres/5432' &>/dev/null; do printf '.'; sleep 1; done; echo 'postgres reachable'; npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy || true; npx jest --config ./test/jest-e2e.json --runInBand --detectOpenHandles"
+    # keep logs short; the runner will exit with test result
+
+networks:
+  default:
+    driver: bridge

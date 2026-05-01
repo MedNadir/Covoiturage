@@ -1,0 +1,26 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "npx prisma": true,
+        "npm install": true,
+        "/^cd /d D:\\\\PI\\\\covoiturage-06\\\\backend ; node dist/main\\.js$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cmd /c \"cd /d D:\\\\PI\\\\covoiturage-06\\\\backend && node dist/main\\.js\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cmd /c \"cd /d D:\\\\PI\\\\covoiturage-06\\\\backend && npx prisma migrate status\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "/^cmd /c \"cd /d D:\\\\PI\\\\covoiturage-06\\\\backend && npx prisma migrate deploy\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        },
+        "git remote": true,
+        "git add": true,
+        "payments": true,
+        "git push": true
+    }
+}
