@@ -44,6 +44,7 @@ import {
   ARRIVAL_MARKER_ICON,
   DEPARTURE_MARKER_ICON,
 } from '../lib/map/markers';
+import { useLeafletAutoResize } from '../hooks/useLeafletAutoResize';
 
 interface PublishRideModalProps {
   onClose: () => void;
@@ -423,7 +424,6 @@ export default function PublishRideModal({
   // Mapbox refs
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
   const departureMarkerRef = useRef<L.Marker | null>(null);
   const arrivalMarkerRef = useRef<L.Marker | null>(null);
@@ -432,6 +432,7 @@ export default function PublishRideModal({
   const arrivalReverseGeocodeRequestIdRef = useRef(0);
   const [routeGeoJSON, setRouteGeoJSON] = useState<RouteGeometryResponse | null>(null);
   const [isMapboxTileUnavailable, setIsMapboxTileUnavailable] = useState(false);
+  const [leafletMap, setLeafletMap] = useState<L.Map | null>(null);
 
   const applyDepartureLocation = useCallback((location: Location) => {
     departureReverseGeocodeRequestIdRef.current += 1;
@@ -490,31 +491,11 @@ export default function PublishRideModal({
     } catch (error) {
       console.warn('Leaflet cleanup failed:', error);
     } finally {
-      tileLayerRef.current = null;
       routeLayerRef.current = null;
       departureMarkerRef.current = null;
       arrivalMarkerRef.current = null;
       map.current = null;
-    }
-  }, []);
-
-  const ensureTileLayerMounted = useCallback(() => {
-    if (!map.current) return;
-
-    if (!tileLayerRef.current) {
-      tileLayerRef.current = L.tileLayer(MAPBOX_PROXY_TILE_URL, {
-        attribution: MAPBOX_TILE_ATTRIBUTION,
-        maxZoom: 19,
-      });
-
-      tileLayerRef.current.on('tileerror', () => {
-        setIsMapboxTileUnavailable(true);
-        toast.error('La carte Mapbox est temporairement indisponible.');
-      });
-    }
-
-    if (!map.current.hasLayer(tileLayerRef.current)) {
-      tileLayerRef.current.addTo(map.current);
+      setLeafletMap(null);
     }
   }, []);
 
@@ -830,6 +811,19 @@ export default function PublishRideModal({
       try {
         setIsMapboxTileUnavailable(false);
         map.current = L.map(mapContainer.current).setView([45.4, -75.6], 11);
+        setLeafletMap(map.current);
+
+        const mapboxLayer = L.tileLayer(MAPBOX_PROXY_TILE_URL, {
+          attribution: MAPBOX_TILE_ATTRIBUTION,
+          maxZoom: 19,
+        });
+
+        mapboxLayer.on('tileerror', () => {
+          setIsMapboxTileUnavailable(true);
+          toast.error('La carte Mapbox est temporairement indisponible.');
+        });
+
+        mapboxLayer.addTo(map.current);
       } catch (error) {
         setIsMapboxTileUnavailable(true);
         toast.error('La carte Mapbox est temporairement indisponible.');
@@ -837,13 +831,12 @@ export default function PublishRideModal({
       }
     }
 
-    ensureTileLayerMounted();
     ensureLeafletSize();
 
     return () => {
       destroyLeafletMap();
     };
-  }, [step, destroyLeafletMap, ensureLeafletSize, ensureTileLayerMounted]);
+  }, [step, destroyLeafletMap, ensureLeafletSize]);
 
   useEffect(() => {
     if (step !== 2 || !map.current || !mapContainer.current) return;
@@ -860,19 +853,16 @@ export default function PublishRideModal({
     };
   }, [step, ensureLeafletSize]);
 
-  useEffect(() => {
-    if (step !== 2 || !map.current) return;
-
-    ensureTileLayerMounted();
-    ensureLeafletSize();
-  }, [
-    step,
-    selectingLocation,
-    departureLocation,
-    arrivalLocation,
-    ensureLeafletSize,
-    ensureTileLayerMounted,
-  ]);
+  useLeafletAutoResize({
+    map: step === 2 ? leafletMap : null,
+    deps: [
+      step,
+      selectingLocation,
+      departureLocation,
+      arrivalLocation,
+    ],
+    delay: 100,
+  });
 
   useEffect(() => {
     if (step !== 2 || !map.current || !selectingLocation) {
