@@ -423,6 +423,7 @@ export default function PublishRideModal({
   // Mapbox refs
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
   const departureMarkerRef = useRef<L.Marker | null>(null);
   const arrivalMarkerRef = useRef<L.Marker | null>(null);
@@ -489,10 +490,31 @@ export default function PublishRideModal({
     } catch (error) {
       console.warn('Leaflet cleanup failed:', error);
     } finally {
+      tileLayerRef.current = null;
       routeLayerRef.current = null;
       departureMarkerRef.current = null;
       arrivalMarkerRef.current = null;
       map.current = null;
+    }
+  }, []);
+
+  const ensureTileLayerMounted = useCallback(() => {
+    if (!map.current) return;
+
+    if (!tileLayerRef.current) {
+      tileLayerRef.current = L.tileLayer(MAPBOX_PROXY_TILE_URL, {
+        attribution: MAPBOX_TILE_ATTRIBUTION,
+        maxZoom: 19,
+      });
+
+      tileLayerRef.current.on('tileerror', () => {
+        setIsMapboxTileUnavailable(true);
+        toast.error('La carte Mapbox est temporairement indisponible.');
+      });
+    }
+
+    if (!map.current.hasLayer(tileLayerRef.current)) {
+      tileLayerRef.current.addTo(map.current);
     }
   }, []);
 
@@ -808,19 +830,6 @@ export default function PublishRideModal({
       try {
         setIsMapboxTileUnavailable(false);
         map.current = L.map(mapContainer.current).setView([45.4, -75.6], 11);
-
-        const mapboxLayer = L.tileLayer(MAPBOX_PROXY_TILE_URL, {
-          attribution: MAPBOX_TILE_ATTRIBUTION,
-          maxZoom: 19,
-        });
-
-        mapboxLayer.once('tileerror', () => {
-          setIsMapboxTileUnavailable(true);
-          toast.error('La carte Mapbox est temporairement indisponible.');
-        });
-
-        mapboxLayer.addTo(map.current);
-        ensureLeafletSize();
       } catch (error) {
         setIsMapboxTileUnavailable(true);
         toast.error('La carte Mapbox est temporairement indisponible.');
@@ -828,10 +837,13 @@ export default function PublishRideModal({
       }
     }
 
+    ensureTileLayerMounted();
+    ensureLeafletSize();
+
     return () => {
       destroyLeafletMap();
     };
-  }, [step, destroyLeafletMap, ensureLeafletSize]);
+  }, [step, destroyLeafletMap, ensureLeafletSize, ensureTileLayerMounted]);
 
   useEffect(() => {
     if (step !== 2 || !map.current || !mapContainer.current) return;
@@ -847,6 +859,20 @@ export default function PublishRideModal({
       observer.disconnect();
     };
   }, [step, ensureLeafletSize]);
+
+  useEffect(() => {
+    if (step !== 2 || !map.current) return;
+
+    ensureTileLayerMounted();
+    ensureLeafletSize();
+  }, [
+    step,
+    selectingLocation,
+    departureLocation,
+    arrivalLocation,
+    ensureLeafletSize,
+    ensureTileLayerMounted,
+  ]);
 
   useEffect(() => {
     if (step !== 2 || !map.current || !selectingLocation) {
@@ -1360,7 +1386,7 @@ export default function PublishRideModal({
               {step === 1 ? 'Informations de base' : "Sélection de l'itinéraire"}
             </p>
           </div>
-          <Button onClick={onClose} variant="ghost" size="icon">
+          <Button type="button" onClick={onClose} variant="ghost" size="icon">
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -1812,6 +1838,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3 pt-4">
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={onClose}
                   className="flex-1"
@@ -1820,6 +1847,7 @@ export default function PublishRideModal({
                   Annuler
                 </Button>
                 <Button
+                  type="button"
                   onClick={() => setStep(2)}
                   className="flex-1 bg-green-600 hover:bg-green-700"
                   disabled={isSubmitting}
@@ -1840,6 +1868,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3">
                 <Button
+                  type="button"
                   onClick={() =>
                     setSelectingLocation(
                       selectingLocation === 'departure' ? null : 'departure',
@@ -1858,6 +1887,7 @@ export default function PublishRideModal({
                   Point de départ {departureLocation && '✓'}
                 </Button>
                 <Button
+                  type="button"
                   onClick={() =>
                     setSelectingLocation(
                       selectingLocation === 'arrival' ? null : 'arrival',
@@ -2005,6 +2035,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3 pt-4">
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() => setStep(1)}
                   className="flex-1"
@@ -2013,6 +2044,7 @@ export default function PublishRideModal({
                   Retour
                 </Button>
                 <Button
+                  type="button"
                   onClick={handleSubmit}
                   className="flex-1 bg-green-600 hover:bg-green-700"
                   disabled={isSubmitting}
