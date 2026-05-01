@@ -1929,13 +1929,16 @@ export default function PublishRideModal({
               )}
 
               <div
-                ref={mapContainer}
                 className={`relative h-[450px] overflow-hidden rounded-xl border-2 border-border shadow-lg ${
                   selectingLocation ? 'cursor-crosshair' : 'cursor-default'
                 }`}
               >
+                <div
+                  ref={mapContainer}
+                  className="absolute inset-0 h-full w-full"
+                />
                 {selectingLocation && (
-                  <div className="absolute left-4 top-4 z-10 rounded-lg bg-black/70 px-3 py-2 text-xs font-medium text-white">
+                  <div className="pointer-events-none absolute left-4 top-4 z-[1000] rounded-lg bg-black/70 px-3 py-2 text-xs font-medium text-white">
                     Cliquez sur la carte pour placer le{' '}
                     {selectingLocation === 'departure'
                       ? 'départ'
@@ -1943,7 +1946,7 @@ export default function PublishRideModal({
                   </div>
                 )}
                 {isMapboxTileUnavailable && (
-                  <div className="absolute bottom-4 left-4 z-10 rounded-lg bg-red-600/90 px-3 py-2 text-xs font-medium text-white shadow-md">
+                  <div className="pointer-events-none absolute bottom-4 left-4 z-[1000] rounded-lg bg-red-600/90 px-3 py-2 text-xs font-medium text-white shadow-md">
                     La carte Mapbox est temporairement indisponible.
                   </div>
                 )}

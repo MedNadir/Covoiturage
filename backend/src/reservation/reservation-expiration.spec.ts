@@ -8,6 +8,9 @@ describe('ReservationExpirationService', () => {
         findMany: jest.fn(),
         updateMany: jest.fn(),
       },
+      payment: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
     };
     const prisma = {
       $transaction: jest.fn(async (run: (db: typeof tx) => Promise<unknown>) =>
