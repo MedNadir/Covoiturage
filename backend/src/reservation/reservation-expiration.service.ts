@@ -193,13 +193,23 @@ export class ReservationExpirationService {
         }
 
         const payment = reservation.payment;
-        if (payment?.status === PaymentStatus.succeeded) {
+        let currentPaymentStatus = payment?.status;
+        if (payment?.id) {
+          const fresh = await tx.payment.findUnique({
+            where: { id: payment.id },
+            select: { status: true },
+          });
+          if (fresh?.status) {
+            currentPaymentStatus = fresh.status;
+          }
+        }
+        if (currentPaymentStatus === PaymentStatus.succeeded) {
           this.logger.logHttp({
             event: 'reservation_expiration_skipped_paid',
             action: 'skip_expire',
             reason: 'payment_already_succeeded',
-            paymentId: payment.id,
-            paymentIntentId: payment.paymentIntentId,
+            paymentId: payment?.id,
+            paymentIntentId: payment?.paymentIntentId,
             reservationId: reservation.id,
             reservationStatus: reservation.status,
             tripId: reservation.tripId,
@@ -238,6 +248,9 @@ export class ReservationExpirationService {
         where: {
           id: { in: reservationIdsToExpire },
           status: { in: ACCEPTED_PENDING_STATUSES },
+          NOT: {
+            payment: { is: { status: PaymentStatus.succeeded } },
+          },
         },
         data: {
           status: ReservationStatus.EXPIRED,
