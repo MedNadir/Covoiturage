@@ -125,10 +125,11 @@ export function ItineraryPickerStep({
       </div>
 
       <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-2">
-        <Button variant="outline" onClick={onBack} disabled={isSubmitting}>
+        <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Retour
         </Button>
         <Button
+          type="button"
           onClick={onSubmit}
           disabled={!canPublish || isSubmitting}
           className="bg-green-600 hover:bg-green-700"
@@ -144,6 +145,7 @@ export function ItineraryPickerStep({
       {editMode && onDelete && (
         <div className="pt-1">
           <Button
+            type="button"
             variant="outline"
             className="text-red-600 border-red-300 hover:bg-red-50"
             onClick={onDelete}
