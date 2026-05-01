@@ -1360,7 +1360,7 @@ export default function PublishRideModal({
               {step === 1 ? 'Informations de base' : "Sélection de l'itinéraire"}
             </p>
           </div>
-          <Button onClick={onClose} variant="ghost" size="icon">
+          <Button type="button" onClick={onClose} variant="ghost" size="icon">
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -1812,6 +1812,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3 pt-4">
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={onClose}
                   className="flex-1"
@@ -1820,6 +1821,7 @@ export default function PublishRideModal({
                   Annuler
                 </Button>
                 <Button
+                  type="button"
                   onClick={() => setStep(2)}
                   className="flex-1 bg-green-600 hover:bg-green-700"
                   disabled={isSubmitting}
@@ -1840,6 +1842,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3">
                 <Button
+                  type="button"
                   onClick={() =>
                     setSelectingLocation(
                       selectingLocation === 'departure' ? null : 'departure',
@@ -1858,6 +1861,7 @@ export default function PublishRideModal({
                   Point de départ {departureLocation && '✓'}
                 </Button>
                 <Button
+                  type="button"
                   onClick={() =>
                     setSelectingLocation(
                       selectingLocation === 'arrival' ? null : 'arrival',
@@ -2005,6 +2009,7 @@ export default function PublishRideModal({
 
               <div className="flex gap-3 pt-4">
                 <Button
+                  type="button"
                   variant="outline"
                   onClick={() => setStep(1)}
                   className="flex-1"
@@ -2013,6 +2018,7 @@ export default function PublishRideModal({
                   Retour
                 </Button>
                 <Button
+                  type="button"
                   onClick={handleSubmit}
                   className="flex-1 bg-green-600 hover:bg-green-700"
                   disabled={isSubmitting}
